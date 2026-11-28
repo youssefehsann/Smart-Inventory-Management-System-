@@ -1,140 +1,146 @@
+
 services:
+  api-gateway:
+    build:
+      context: .
+      dockerfile: services/api-gateway/Dockerfile
+    image: smart-inventory-api-gateway:prod
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      JWT_SECRET: ${JWT_SECRET}
+      FRONTEND_ORIGIN: http://localhost:3050
+      GATEWAY_URL: http://api-gateway:4000
+      AUTH_URL: http://auth-service:4001
+      CATALOG_URL: http://catalog-service:4002
+      INVENTORY_URL: http://inventory-service:4003
+      NOTIFICATION_URL: http://notification-service:4004
+      REPORTING_URL: http://reporting-service:4005
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: always
+
+  auth-service:
+    build:
+      context: .
+      dockerfile: services/auth-service/Dockerfile
+    image: smart-inventory-auth:prod
+    environment:
+      NODE_ENV: production
+      PORT: 4001
+      JWT_SECRET: ${JWT_SECRET}
+      AUTH_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/smart_auth
+      POSTGRES_ADMIN_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/postgres
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  catalog-service:
+    build:
+      context: .
+      dockerfile: services/catalog-service/Dockerfile
+    image: smart-inventory-catalog:prod
+    environment:
+      NODE_ENV: production
+      PORT: 4002
+      CATALOG_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/smart_catalog
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: always
+
+  inventory-service:
+    build:
+      context: .
+      dockerfile: services/inventory-service/Dockerfile
+    image: smart-inventory-inventory:prod
+    environment:
+      NODE_ENV: production
+      PORT: 4003
+      INVENTORY_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/smart_inventory
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: always
+
+  notification-service:
+    build:
+      context: .
+      dockerfile: services/notification-service/Dockerfile
+    image: smart-inventory-notification:prod
+    environment:
+      NODE_ENV: production
+      PORT: 4004
+      NOTIFICATION_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/smart_notifications
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: always
+
+  reporting-service:
+    build:
+      context: .
+      dockerfile: services/reporting-service/Dockerfile
+    image: smart-inventory-reporting:prod
+    environment:
+      NODE_ENV: production
+      PORT: 4005
+      REPORTING_DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/smart_reporting
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: always
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    image: smart-inventory-web:prod
+    ports:
+      - "3050:80"
+    restart: always
+
   postgres:
     image: postgres:16-alpine
+    container_name: smart-inventory-postgres
+    restart: always
     environment:
-      - POSTGRES_USER=smart
-      - POSTGRES_PASSWORD=smart_dev
-      - POSTGRES_DB=postgres
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U smart -d postgres"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 5s
+      timeout: 5s
       retries: 10
 
   redis:
     image: redis:7-alpine
-
-  migrate:
-    build:
-      context: .
-      dockerfile: Dockerfile.dev
-    command: sh -c "npm run db:migrate && npm run db:seed"
-    environment: &app-env
-      NODE_ENV: development
-      JWT_SECRET: demo_secret_change_before_production_123456789
-      POSTGRES_ADMIN_URL: postgresql://smart:smart_dev@postgres:5432/postgres
-      AUTH_DATABASE_URL: postgresql://smart:smart_dev@postgres:5432/smart_auth
-      CATALOG_DATABASE_URL: postgresql://smart:smart_dev@postgres:5432/smart_catalog
-      INVENTORY_DATABASE_URL: postgresql://smart:smart_dev@postgres:5432/smart_inventory
-      NOTIFICATION_DATABASE_URL: postgresql://smart:smart_dev@postgres:5432/smart_notifications
-      REPORTING_DATABASE_URL: postgresql://smart:smart_dev@postgres:5432/smart_reporting
-      REDIS_URL: redis://redis:6379
-      GATEWAY_URL: http://api:4000
-      AUTH_URL: http://auth:4001
-      CATALOG_URL: http://catalog:4002
-      INVENTORY_URL: http://inventory:4003
-      NOTIFICATION_URL: http://notification:4004
-      REPORTING_URL: http://reporting:4005
-      FRONTEND_ORIGIN: http://localhost:3050
-      ADMIN_EMAIL: admin@smartinventory.local
-      ADMIN_PASSWORD: ChangeThisBeforeUsing123!
-    depends_on:
-      postgres:
-        condition: service_healthy
-
-  api:
-    build:
-      context: .
-      dockerfile: Dockerfile.dev
-    command: npm run dev -w @smart/api-gateway
-    environment:
-      <<: *app-env
-      PORT: 4000
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
-
-  auth:
-    build:
-      context: .
-      dockerfile: Dockerfile.dev
-    command: npm run dev -w @smart/auth-service
-    environment:
-      <<: *app-env
-      PORT: 4001
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
-
-  catalog:
-    build:
-      context: .
-      dockerfile: Dockerfile.dev
-    command: npm run dev -w @smart/catalog-service
-    environment:
-      <<: *app-env
-      PORT: 4002
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
-
-  inventory:
-    build:
-      context: .
-      dockerfile: Dockerfile.dev
-    command: npm run dev -w @smart/inventory-service
-    environment:
-      <<: *app-env
-      PORT: 4003
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
-
-  notification:
-    build:
-      context: .
-      dockerfile: Dockerfile.dev
-    command: npm run dev -w @smart/notification-service
-    environment:
-      <<: *app-env
-      PORT: 4004
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
-
-  reporting:
-    build:
-      context: .
-      dockerfile: Dockerfile.dev
-    command: npm run dev -w @smart/reporting-service
-    environment:
-      <<: *app-env
-      PORT: 4005
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
-
-  client:
-    build:
-      context: .
-      dockerfile: apps/web/Dockerfile.dev
-    command: npm run dev -w @smart/web -- --host 0.0.0.0
-    environment:
-      - WDS_SOCKET_PORT=0
-    depends_on:
-      - api
-
-  nginx:
-    build:
-      context: ./nginx
-      dockerfile: Dockerfile.dev
-    ports:
-      - "3050:80"
-    depends_on:
-      - api
-      - client
+    container_name: smart-inventory-redis
     restart: always
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    command: ["sh", "-c", "redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
 volumes:
   postgres_data:
+  redis_data:    
