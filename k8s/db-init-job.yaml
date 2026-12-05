@@ -1,0 +1,19 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: db-migrate-seed
+spec:
+  backoffLimit: 5
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: db-init
+          image: ehsooo/smart-inventory-api:latest
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "-c", "npm run db:migrate && npm run db:seed"]
+          envFrom:
+            - configMapRef:
+                name: smart-inventory-config
+            - secretRef:
+                name: smart-inventory-secret

@@ -73,4 +73,4 @@ docker compose -f infra/local-services.yml down
 docker compose -f infra/local-services.yml down -v
 ```
 
-The application does not come with Dockerfiles, Jenkins pipelines, Kubernetes manifests, Terraform, or Ansible: **those are deliberately left for your DevOps assignment**.
+For the full containerized production stack (including Nginx, Prometheus, and Grafana), run `docker compose -f docker-compose.prod.yaml up -d --build`. See `README.md` for Jenkins, Kubernetes (`k8s/`), Terraform (`terraform/`), and Ansible (`ansible/`) instructions.

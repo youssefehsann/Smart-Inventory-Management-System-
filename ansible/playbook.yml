@@ -1,0 +1,53 @@
+---
+- name: Setup and deploy Smart Inventory Management System
+  hosts: app_server
+  become: true
+
+  vars:
+    app_dir: /opt/smart-inventory
+
+  tasks:
+    - name: Update apt cache and install prerequisites
+      apt:
+        name:
+          - ca-certificates
+          - curl
+          - git
+          - rsync
+        state: present
+        update_cache: true
+
+    - name: Install Docker using official convenience script
+      shell: curl -fsSL https://get.docker.com | sh
+      args:
+        creates: /usr/bin/docker
+
+    - name: Add ubuntu user to docker group
+      user:
+        name: ubuntu
+        groups: docker
+        append: true
+
+    - name: Ensure Docker service is started and enabled
+      service:
+        name: docker
+        state: started
+        enabled: true
+
+    - name: Copy project files to server
+      ansible.posix.synchronize:
+        src: ../
+        dest: "{{ app_dir }}/"
+        rsync_opts:
+          - "--exclude=.git"
+          - "--exclude=node_modules"
+          - "--exclude=terraform"
+          - "--exclude=.env"
+          - "--exclude=gpt.md"
+          - "--exclude=claude.md"
+          - "--exclude=*.zip"
+
+    - name: Start application stack with Docker Compose
+      command: docker compose -f docker-compose.prod.yaml up -d --build
+      args:
+        chdir: "{{ app_dir }}"

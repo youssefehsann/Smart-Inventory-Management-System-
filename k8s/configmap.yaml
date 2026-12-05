@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: smart-inventory-config
+data:
+  NODE_ENV: "production"
+  GATEWAY_URL: "http://api-gateway:4000"
+  AUTH_URL: "http://auth-service:4001"
+  CATALOG_URL: "http://catalog-service:4002"
+  INVENTORY_URL: "http://inventory-service:4003"
+  NOTIFICATION_URL: "http://notification-service:4004"
+  REPORTING_URL: "http://reporting-service:4005"
+  REDIS_URL: "redis://redis:6379"
+  FRONTEND_ORIGIN: "http://localhost:30080"
+  ADMIN_EMAIL: "admin@smartinventory.local"

@@ -89,19 +89,42 @@ npm run test:integration # Requires all services running, migrated + seeded data
 
 See [`docs/architecture.md`](docs/architecture.md) for service interactions and [`docs/api.md`](docs/api.md) for routes. **Windows users:** follow [`docs/WINDOWS_SETUP.md`](docs/WINDOWS_SETUP.md) for PowerShell setup, verification, and troubleshooting.
 
-## DevOps team handoff
+## DevOps implementation
 
-The repository **does not include completed application Dockerfiles, a Jenkinsfile, Kubernetes manifests, Grafana dashboards, Terraform plans, or Ansible playbooks**, intentionally leaving those as your course deliverables. `infra/local-services.yml` starts **only PostgreSQL and Redis locally** for app development.
+All DevOps deliverables are included in this repository (designed for a student/DEPI learning project, not hardened enterprise production):
 
-Suggested implementation sequence:
+- **Docker & Nginx:** Multi-stage `services/*/Dockerfile` (6 backend services) + `apps/web/Dockerfile` (React static build served by Nginx with `nginx/default.prod.conf` proxying `/api/*` to `api-gateway:4000`).
+- **Docker Compose:**
+  - `docker-compose.prod.yaml` — full production-style stack (Postgres 16, Redis 7, one-off `migrate` container, all 6 services, `web`, `node-exporter`, `cadvisor`, `prometheus`, `grafana`).
+  - `docker-compose.yaml` — development stack with hot reload.
+  - `infra/local-services.yml` — Postgres + Redis only for running `npm run dev` on the host.
+- **Jenkins CI/CD (`Jenkinsfile`):** Runs `npm run build && npm test`, builds all 7 production images, pushes `:${BUILD_NUMBER}` and `:latest` to Docker Hub, and (when `DEPLOY_TO_K8S=true`) applies `k8s/` including the `db-migrate-seed` Job and verifies every deployment rollout.
+- **Kubernetes (`k8s/`):** ConfigMap, Secret, Postgres PVC/Deployment, Redis, `db-init-job.yaml`, 6 backend Deployments + ClusterIP Services with `/health` and `/ready` probes (`notification-service` kept at 1 replica), `web` Deployment + NodePort (`30080`) + Ingress, `api-gateway` HPA (`k8s/hpa.yaml`), and Prometheus + node-exporter + pre-provisioned Grafana (`k8s/monitoring.yaml`).
+- **Monitoring (`monitoring/`):** Prometheus scraping all 6 `/metrics` endpoints + `node-exporter` (system metrics) + `cadvisor` (container metrics), with an auto-provisioned Grafana dashboard (`http://localhost:3000`, `admin`/`admin`).
+- **Terraform (`terraform/`):** Provisions AWS VPC, public subnet, internet gateway, route table, security group, Ubuntu EC2 instance (30 GB root disk), and S3 bucket.
+- **Ansible (`ansible/`):** Installs Docker on the EC2 server and deploys `docker-compose.prod.yaml` (two-workflow demo: Docker Compose on AWS EC2 via Terraform+Ansible, and Kubernetes via `k8s/` + Jenkins).
 
-1. Write a multi-stage **Dockerfile for each backend** and one for **React served by Nginx**, taking care that the shared `@smart/common` workspace is built before backend images.
-2. Add a **Jenkins CI/CD pipeline**: install/lock dependencies, build, test, scan, publish 7 versioned images, then promote to your environment. Generate a lockfile by running `npm install` and commit it.
-3. Create **Kubernetes Deployments and Services** for all seven apps; keep internal services private and expose only the ingress/gateway. Configure liveness `/health` and readiness `/ready` probes. Use Secrets for credentials and ConfigMaps for service URLs.
-4. Configure **Prometheus** scraping all six `/metrics` endpoints and use **Grafana** to visualize request counts, request latency, process memory and service health.
-5. Use **Terraform** to provision AWS VPC, private subnets, security groups, and EC2 instances or a Kubernetes environment. Use **S3** for Terraform state and optionally reports/assets (adding S3 report storage would require application integration).
-6. Use **Ansible** to configure instances, prerequisites, monitoring agents, and deployment dependencies.
-7. Build an **Nginx** ingress/reverse-proxy configuration with TLS, suitable request limits, and sensible headers.
+### Quick start (DevOps workflows)
+
+```bash
+# 1. Full Docker Compose production stack + Monitoring
+docker compose -f docker-compose.prod.yaml up -d --build
+# App: http://localhost | Prometheus: http://localhost:9090 | Grafana: http://localhost:3000
+
+# 2. Kubernetes deployment
+kubectl apply -f k8s/configmap.yaml -f k8s/secret.yaml -f k8s/postgres.yaml -f k8s/redis.yaml
+kubectl wait --for=condition=ready pod -l app=postgres --timeout=120s
+kubectl apply -f k8s/db-init-job.yaml
+kubectl wait --for=condition=complete job/db-migrate-seed --timeout=120s
+kubectl apply -f k8s/services.yaml -f k8s/web.yaml -f k8s/hpa.yaml -f k8s/monitoring.yaml
+
+# 3. Terraform (AWS VPC + EC2 + S3)
+cd terraform && terraform init && terraform apply -var="key_name=YOUR_AWS_KEY_PAIR"
+
+# 4. Ansible (configure EC2 & deploy Compose stack from Linux/WSL)
+ansible-galaxy collection install ansible.posix
+ansible-playbook -i ansible/inventory.ini ansible/playbook.yml
+```
 
 ### Kubernetes-specific notes
 
