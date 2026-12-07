@@ -16,6 +16,7 @@ provider "aws" {
 resource "aws_vpc" "main" {
   cidr_block           = "10.0.0.0/16"
   enable_dns_hostnames = true
+  enable_dns_support   = true
 
   tags = {
     Name = "smart-inventory-vpc"
@@ -56,10 +57,11 @@ resource "aws_route_table_association" "public" {
 
 resource "aws_security_group" "app_sg" {
   name        = "smart-inventory-sg"
-  description = "Allow SSH, HTTP, Grafana, and Prometheus"
+  description = "Restricted SSH and public HTTP access"
   vpc_id      = aws_vpc.main.id
 
   ingress {
+    description = "SSH from administrator IP only"
     from_port   = 22
     to_port     = 22
     protocol    = "tcp"
@@ -67,24 +69,11 @@ resource "aws_security_group" "app_sg" {
   }
 
   ingress {
+    description = "Public HTTP"
     from_port   = 80
     to_port     = 80
     protocol    = "tcp"
     cidr_blocks = ["0.0.0.0/0"]
-  }
-
-  ingress {
-    from_port   = 3000
-    to_port     = 3000
-    protocol    = "tcp"
-    cidr_blocks = [var.ssh_cidr]
-  }
-
-  ingress {
-    from_port   = 9090
-    to_port     = 9090
-    protocol    = "tcp"
-    cidr_blocks = [var.ssh_cidr]
   }
 
   egress {
@@ -92,6 +81,10 @@ resource "aws_security_group" "app_sg" {
     to_port     = 0
     protocol    = "-1"
     cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  tags = {
+    Name = "smart-inventory-sg"
   }
 }
 
@@ -106,15 +99,22 @@ data "aws_ami" "ubuntu" {
 }
 
 resource "aws_instance" "app_server" {
-  ami                    = data.aws_ami.ubuntu.id
-  instance_type          = var.instance_type
-  subnet_id              = aws_subnet.public.id
-  vpc_security_group_ids = [aws_security_group.app_sg.id]
-  key_name               = var.key_name
+  ami                         = data.aws_ami.ubuntu.id
+  instance_type               = var.instance_type
+  subnet_id                   = aws_subnet.public.id
+  vpc_security_group_ids      = [aws_security_group.app_sg.id]
+  key_name                    = var.key_name
+  associate_public_ip_address = true
+
+  metadata_options {
+    http_endpoint = "enabled"
+    http_tokens   = "required"
+  }
 
   root_block_device {
     volume_size = 30
     volume_type = "gp3"
+    encrypted   = true
   }
 
   tags = {
@@ -124,9 +124,36 @@ resource "aws_instance" "app_server" {
 
 resource "aws_s3_bucket" "storage" {
   bucket        = var.s3_bucket_name
-  force_destroy = true
+  force_destroy = false
 
   tags = {
     Name = "smart-inventory-storage"
+  }
+}
+
+resource "aws_s3_bucket_public_access_block" "storage" {
+  bucket = aws_s3_bucket.storage.id
+
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "storage" {
+  bucket = aws_s3_bucket.storage.id
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = "AES256"
+    }
+  }
+}
+
+resource "aws_s3_bucket_versioning" "storage" {
+  bucket = aws_s3_bucket.storage.id
+
+  versioning_configuration {
+    status = "Enabled"
   }
 }
