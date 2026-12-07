@@ -1,0 +1,29 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: inventory-deployment
+  namespace: smart-inventory
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      component: inventory
+  template:
+    metadata:
+      labels:
+        component: inventory
+    spec:
+      containers:
+        - name: inventory
+          image: ehsooo/smart-inventory-inventory:prod
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 4003
+          envFrom:
+            - configMapRef:
+                name: smart-inventory-config
+            - secretRef:
+                name: smart-inventory-secrets
+          env:
+            - name: PORT
+              value: "4003"

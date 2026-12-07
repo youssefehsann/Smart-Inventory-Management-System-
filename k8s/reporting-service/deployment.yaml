@@ -1,0 +1,29 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reporting-deployment
+  namespace: smart-inventory
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      component: reporting
+  template:
+    metadata:
+      labels:
+        component: reporting
+    spec:
+      containers:
+        - name: reporting
+          image: ehsooo/smart-inventory-reporting:prod
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 4005
+          envFrom:
+            - configMapRef:
+                name: smart-inventory-config
+            - secretRef:
+                name: smart-inventory-secrets
+          env:
+            - name: PORT
+              value: "4005"

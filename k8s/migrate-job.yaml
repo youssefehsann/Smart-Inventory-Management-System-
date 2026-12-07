@@ -1,0 +1,37 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: smart-inventory-migrate
+  namespace: smart-inventory
+spec:
+  backoffLimit: 3
+  template:
+    spec:
+      restartPolicy: Never
+      initContainers:
+        - name: wait-for-postgres
+          image: postgres:16-alpine
+          envFrom:
+            - secretRef:
+                name: smart-inventory-secrets
+          command:
+            - sh
+            - -c
+            - |
+              until pg_isready -h postgres-cluster-ip-service -p 5432 -U "$POSTGRES_USER" -d postgres; do
+                echo "Waiting for PostgreSQL..."
+                sleep 3
+              done
+      containers:
+        - name: migrate-and-seed
+          image: ehsooo/smart-inventory-api-gateway:prod
+          imagePullPolicy: Always
+          command:
+            - sh
+            - -c
+            - npm run db:migrate && npm run db:seed
+          envFrom:
+            - configMapRef:
+                name: smart-inventory-config
+            - secretRef:
+                name: smart-inventory-secrets

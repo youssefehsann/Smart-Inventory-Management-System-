@@ -1,0 +1,29 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notification-deployment
+  namespace: smart-inventory
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      component: notification
+  template:
+    metadata:
+      labels:
+        component: notification
+    spec:
+      containers:
+        - name: notification
+          image: ehsooo/smart-inventory-notification:prod
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 4004
+          envFrom:
+            - configMapRef:
+                name: smart-inventory-config
+            - secretRef:
+                name: smart-inventory-secrets
+          env:
+            - name: PORT
+              value: "4004"
