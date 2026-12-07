@@ -1,26 +1,13 @@
-# Environment variables and secrets
-.env
-.env.*
-!.env.example
-
-# Dependencies
 node_modules
-**/node_modules
-
-# Build output
-**/dist
-**/build
-coverage
-
-# Git
 .git
-.gitignore
-
-# Logs and temporary files
+.env
+dist
+apps/web/dist
+packages/common/dist
+services/*/dist
 *.log
-npm-debug.log*
 .DS_Store
-
-# Local development files
-.vscode
-.idea
+k8s
+terraform
+ansible
+monitoring
